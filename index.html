@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quiz Me: Flashcards and Learn</title>
+<meta name="description" content="A free study tool with flashcards, a quiz of 10, 20, 40, or every card graded at the end, and an adaptive Learn mode. Build your own cards with a term on the front and a definition on the back. Progress is saved in your browser.">
+<style>
+/* Memory palette: muted, desaturated tones linked to calm focus and recall.
+   Slate blue is the main accent, eucalyptus marks correct, dusty clay marks missed, sage and dusty blue support. */
+:root{--bg:#f3f6f1;--card:#ffffff;--ink:#2a3441;--muted:#667385;--line:#d9e1d8;--accent:#4a5f7f;--onaccent:#ffffff;--sage:#a8bda2;--eucalyptus:#5f8f7f;--dusty:#8aa4bc;--clay:#a86e63;--good:#5f8f7f;--bad:#a86e63;--soft:#e4ebe2;--bar:#8aa4bc;--header:#2f3e54;--header-ink:#eef2f6}
+@media (prefers-color-scheme: dark){:root{--bg:#1c232d;--card:#263140;--ink:#e3e9ef;--muted:#9aa7b6;--line:#3a4758;--accent:#8aa4bc;--onaccent:#141a22;--sage:#7d9677;--eucalyptus:#7fb3a2;--dusty:#8aa4bc;--clay:#c4877c;--good:#7fb3a2;--bad:#c4877c;--soft:#2f3a4a;--bar:#7fb3a2;--header:#141a23;--header-ink:#e3e9ef}}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink);font-size:15px}
+
+/* App header: a separate band, so the app name and tabs read as the app, not as part of the study content */
+.appbar{background:var(--header);color:var(--header-ink)}
+.appbar-inner{max-width:760px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px}
+.brand svg{display:block;flex:none}
+.brand-name{font-size:18px;font-weight:700;letter-spacing:-.01em;line-height:1.1}
+.brand-tag{font-size:11px;opacity:.7;margin-top:2px}
+.tabs{display:flex;gap:4px;flex-wrap:wrap}
+.tabs button{font:inherit;font-size:12px;padding:6px 11px;border:1px solid transparent;background:transparent;color:var(--header-ink);border-radius:999px;cursor:pointer;opacity:.75}
+.tabs button:hover{opacity:1}
+.tabs button.on{background:var(--eucalyptus);color:#ffffff;opacity:1;font-weight:600}
+.tabs button.tab-edit{margin-left:10px;border:1px dashed rgba(238,242,246,.5);opacity:.9}
+.tabs button.tab-edit:hover{border-style:solid}
+
+.wrap{max-width:720px;margin:0 auto;padding:22px 16px 40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:24px 22px;min-height:150px;display:flex;flex-direction:column;justify-content:center;text-align:center;margin-bottom:12px}
+.lbl{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px}
+.face{font-size:20px;line-height:1.4}
+.face.small{font-size:18px}
+.hint{font-size:12px;color:var(--muted);margin-top:12px}
+.muted{color:var(--muted);font-size:12px}
+button{font:inherit;padding:9px 14px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--onaccent)}
+button:disabled{opacity:.6;cursor:default}
+button:not(:disabled):hover{border-color:var(--dusty)}
+.row{display:flex;gap:10px;justify-content:space-between;align-items:center;margin:10px 0;flex-wrap:wrap}
+.opts{display:grid;gap:8px;margin-top:4px}
+.opt{text-align:left;padding:12px 14px;line-height:1.35}
+.opt.right{background:var(--good);border-color:var(--good);color:var(--onaccent)}
+.opt.wrong{background:var(--bad);border-color:var(--bad);color:var(--onaccent)}
+.bar{height:6px;background:var(--soft);border-radius:4px;overflow:hidden;margin:0}
+.bar>div{height:100%;background:var(--bar);width:0;transition:width .3s}
+.barwrap{display:flex;align-items:center;gap:10px;margin:0 0 16px}
+.barwrap .bar{flex:1;margin:0}
+.barpct{font-size:12px;font-weight:700;color:var(--accent);min-width:38px;text-align:right}
+.typed{width:100%;font-size:16px;padding:12px;font-family:inherit;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);margin-top:6px}
+textarea{width:100%;font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);margin-top:6px}
+.fb{margin:10px 0;font-weight:600;min-height:1.4em}
+
+/* Page title row: title centered, optional side text or controls on the right */
+.qhead{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;margin-bottom:26px}
+.qtitle{font-size:28px;font-weight:700;color:var(--accent);margin:0;letter-spacing:-.01em;text-align:center;grid-column:2}
+.qside{grid-column:3;justify-self:end;font-size:12px;color:var(--muted)}
+.lenrow{justify-content:flex-end;gap:6px;margin:0;grid-column:3;justify-self:end;flex-wrap:nowrap}
+.len{padding:4px 10px;font-size:12px;border-radius:999px}
+
+/* Question bubbles: number badge top left, prompt on top, separate answer panel below */
+.qbubble{position:relative;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 18px 16px;box-shadow:0 4px 14px rgba(30,45,65,.08);border-top:6px solid var(--accent);margin-bottom:22px}
+.qnum{position:absolute;top:14px;left:14px;width:26px;height:26px;border-radius:50%;background:var(--accent);color:var(--onaccent);font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.qprompt{padding:0 0 0 38px;font-size:17px;font-weight:600;line-height:1.35;min-height:26px;display:flex;align-items:center}
+.qprompt.plain{padding-left:0}
+.qanswers{margin-top:14px;background:var(--bg);border:1px dashed var(--line);border-radius:12px;padding:12px}
+.qanswers-lbl{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:8px;font-weight:700}
+.qbubble .opt{display:flex;gap:10px;align-items:center;width:100%;background:var(--card)}
+.ltr{width:24px;height:24px;border-radius:6px;background:var(--soft);color:var(--accent);display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex:none}
+.opt.right .ltr,.opt.wrong .ltr{background:rgba(255,255,255,.25);color:inherit}
+.qbubble textarea{margin-top:0;background:var(--card)}
+.qfb{margin-top:10px;font-weight:600;font-size:14px;min-height:1.2em;padding-left:2px}
+.qdone{font-weight:600;padding:4px 2px}
+
+/* Card editor: each card is a bubble with a term side and a definition side */
+.ed-card{padding-left:52px;display:grid;grid-template-columns:1fr 1fr auto;gap:12px;align-items:end}
+.ed-card .qnum{top:50%;transform:translateY(-50%)}
+.ed-f{display:flex;flex-direction:column;gap:6px;min-width:0}
+.ed-lbl{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700}
+.ed-f input{width:100%;font:inherit;font-size:15px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.ed-missing{border-top-color:var(--bad)}
+.ed-missing .ed-f input{border-color:var(--bad)}
+.ed-del{width:34px;height:34px;padding:0;border-radius:50%;font-size:20px;line-height:1;align-self:center}
+@media (max-width:560px){.ed-card{grid-template-columns:1fr;padding-left:18px;padding-top:46px}.ed-card .qnum{top:14px;transform:none}.ed-del{justify-self:end}}
+
+/* Flashcards: a bold, card-like focus with controls around it */
+.stage{position:relative;max-width:560px;margin:4px auto 0}
+.flashcard{position:relative;width:100%;aspect-ratio:3/2;min-height:230px;padding:18px 26px;display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-top:8px solid var(--accent);border-radius:16px;box-shadow:0 10px 28px rgba(30,45,65,.16);cursor:pointer;user-select:none}
+.flashcard.back{border-top-color:var(--eucalyptus)}
+@keyframes cardFlip{0%{transform:perspective(900px) rotateY(90deg);opacity:.4}100%{transform:perspective(900px) rotateY(0);opacity:1}}
+@keyframes slideFromRight{from{transform:translateX(28px);opacity:0}to{transform:none;opacity:1}}
+@keyframes slideFromLeft{from{transform:translateX(-28px);opacity:0}to{transform:none;opacity:1}}
+.flashcard.flip-anim{animation:cardFlip .22s ease-out}
+.flashcard.slide-r{animation:slideFromRight .2s ease-out}
+.flashcard.slide-l{animation:slideFromLeft .2s ease-out}
+@media (prefers-reduced-motion: reduce){.flashcard.flip-anim,.flashcard.slide-r,.flashcard.slide-l{animation:none}}
+.fc-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.fc-side{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.1em}
+.fc-icons{display:flex;gap:6px}
+.icon-btn{width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0;cursor:pointer}
+.icon-btn:hover{border-color:var(--dusty);color:var(--accent)}
+.fc-text{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;font-size:clamp(24px,5vw,34px);font-weight:700;line-height:1.25;overflow:auto;padding:6px 8px;word-break:break-word}
+.fc-hint{font-size:11px;color:var(--muted);text-align:center}
+.nav-arrow{position:absolute;top:50%;transform:translateY(-50%);width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;box-shadow:0 4px 12px rgba(30,45,65,.14);z-index:2}
+.nav-arrow.prev{left:-21px}
+.nav-arrow.next{right:-21px}
+.nav-arrow:hover{border-color:var(--dusty);color:var(--accent)}
+.fc-count{text-align:center;font-size:12px;color:var(--muted);margin:14px 0 0}
+</style>
+</head>
+<body>
+<header class="appbar">
+  <div class="appbar-inner">
+    <div class="brand">
+      <svg width="36" height="36" viewBox="0 0 32 32" aria-hidden="true">
+        <rect x="4" y="5" width="18" height="22" rx="4" fill="#8fb5a5"/>
+        <rect x="9" y="7" width="18" height="21" rx="4" fill="#ffffff" stroke="#8aa4bc" stroke-width="1.5"/>
+        <path d="M13.5 17.5l3 3 5.5-6.5" fill="none" stroke="#4a5f7f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div>
+        <div class="brand-name">Quiz Me</div>
+        <div class="brand-tag">A better way to study with AI.</div>
+      </div>
+    </div>
+    <nav class="tabs" aria-label="Sections">
+      <button data-t="cards" class="on">Flashcards</button>
+      <button data-t="quiz">Quiz</button>
+      <button data-t="learn">Learn</button>
+      <button data-t="edit" class="tab-edit" title="Add or change your cards"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-1px;margin-right:4px"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1-1 4z"/></svg>Edit deck</button>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <div id="main"></div>
+</main>
+<script>
+const KEY='quizme-progress-v1', DKEY='quizme-deck-v1', DKEY2='quizme-cards-v2';
+const QUIZ_MAX=20;
+const $=s=>document.querySelector(s);
+const main=$('#main');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
+
+const ICON_SHUF='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg>';
+const ICON_FLIP='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/></svg>';
+const ICON_LEFT='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>';
+const ICON_RIGHT='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>';
+
+const SAMPLE=`What is 7 \u00d7 8? | 56
+What is 9 + 6? | 15
+What is 14 \u2212 5? | 9
+What is 48 \u00f7 6? | 8
+What is 3 \u00d7 12? | 36
+What is 25% of 80? | 20
+What is 1/2 + 1/4? | 3/4
+What is the area of a rectangle 5 units wide and 6 units tall? | 30`;
+
+let store={}, deck=[], tab='cards';
+let order=[], fIdx=0, flipped=false;
+let animFlip=false, animDir=null;
+let quizItems=[], quizLen=QUIZ_MAX; // quizLen: 10, 20, 40, or Infinity for every card
+let learnCur=null, learnOpts=[], answered=false;
+let editRows=[];
+
+try{store=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){store={}}
+
+// Legacy text format, used only to migrate an older saved deck: "term | definition" per line
+function parse(text){
+  return text.split('\n').map(l=>{
+    const i=l.indexOf('|'); if(i<0) return null;
+    const t=l.slice(0,i).trim(), d=l.slice(i+1).trim();
+    return t&&d?{t,d}:null;
+  }).filter(Boolean);
+}
+function loadCards(){
+  try{
+    const raw=localStorage.getItem(DKEY2);
+    if(raw){ const arr=JSON.parse(raw); if(Array.isArray(arr)) return arr.filter(x=>x&&x.t&&x.d); }
+  }catch(e){}
+  let legacy=SAMPLE;
+  try{ legacy=localStorage.getItem(DKEY)||SAMPLE; }catch(e){}
+  return parse(legacy);
+}
+let cards=loadCards();
+
+// Progress is keyed by term AND definition, so two cards with the same term never share progress
+function keyOf(c){ return (c.t+'\u0001'+c.d).toLowerCase(); }
+function buildDeck(){
+  deck=cards.map(p=>{
+    const pr=store[keyOf(p)]||store[p.t.toLowerCase()]||{};
+    return {t:p.t,d:p.d,s:pr.s|0,seen:pr.seen|0};
+  });
+}
+function save(){
+  deck.forEach(c=>{store[keyOf(c)]={s:c.s,seen:c.seen};});
+  try{localStorage.setItem(KEY,JSON.stringify(store));}catch(e){}
+}
+function saveCards(){
+  try{localStorage.setItem(DKEY2,JSON.stringify(cards));}catch(e){}
+}
+
+// key is 't' (term) or 'd' (definition): the field the wrong answers are drawn from
+function mcOptions(c,key){
+  const others=shuffle(deck.filter(x=>x!==c&&x[key]!==c[key]).map(x=>x[key])).slice(0,3);
+  return shuffle([c[key],...others]);
+}
+function need(){ main.innerHTML='<p class="muted">Add at least 2 cards in Edit deck to use this mode.</p>'; }
+
+function setTab(n){
+  tab=n;
+  document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===n));
+  ({cards:startCards,quiz:startQuiz,learn:startLearn,edit:startEdit})[n]();
+}
+document.querySelector('.tabs').onclick=e=>{const b=e.target.closest('button'); if(b) setTab(b.dataset.t);};
+
+/* ---------- Flashcards ---------- */
+function startCards(){ order=deck.slice(); fIdx=0; flipped=false; drawCards(); }
+function drawCards(){
+  if(!order.length){ main.innerHTML='<p class="muted">No cards yet. Add some in Edit deck.</p>'; return; }
+  const c=order[fIdx];
+  main.innerHTML=`<div class="stage">
+    <div class="flashcard${flipped?' back':''}${animFlip?' flip-anim':''}${animDir==='r'?' slide-r':animDir==='l'?' slide-l':''}" id="fc">
+      <div class="fc-top">
+        <span class="fc-side">${flipped?'Definition':'Term'}</span>
+        <div class="fc-icons">
+          <button class="icon-btn" id="shuf" title="Shuffle" aria-label="Shuffle cards">${ICON_SHUF}</button>
+          <button class="icon-btn" id="flip" title="Flip card" aria-label="Flip card">${ICON_FLIP}</button>
+        </div>
+      </div>
+      <div class="fc-text">${esc(flipped?c.d:c.t)}</div>
+      <div class="fc-hint">Click or press Space to flip</div>
+    </div>
+    <button class="nav-arrow prev" id="prev" title="Previous" aria-label="Previous card">${ICON_LEFT}</button>
+    <button class="nav-arrow next" id="next" title="Next" aria-label="Next card">${ICON_RIGHT}</button>
+  </div>
+  <div class="fc-count">${fIdx+1} of ${order.length}</div>`;
+  $('#fc').onclick=flipCard;
+  $('#flip').onclick=e=>{e.stopPropagation();flipCard();};
+  $('#prev').onclick=()=>{fIdx=(fIdx-1+order.length)%order.length;flipped=false;animDir='l';drawCards();animDir=null;};
+  $('#next').onclick=()=>{fIdx=(fIdx+1)%order.length;flipped=false;animDir='r';drawCards();animDir=null;};
+  $('#shuf').onclick=e=>{e.stopPropagation();order=shuffle(order);fIdx=0;flipped=false;drawCards();};
+}
+// Only a flip plays the flip animation. Next and Previous slide, and Shuffle redraws with no animation.
+function flipCard(){ flipped=!flipped; animFlip=true; drawCards(); animFlip=false; }
+
+/* ---------- Quiz (10, 20, 40, or every card; all on one page; graded at the end) ---------- */
+// Four question kinds, shuffled in groups so the types vary instead of alternating.
+// A fresh shuffle runs each time, so each quiz gets a new set of cards.
+function startQuiz(){
+  if(deck.length<2) return need();
+  const picked=shuffle(deck).slice(0,quizLen);
+  const kinds=['mc','mcFlip','typed','typedFlip'];
+  let bag=[]; while(bag.length<picked.length) bag=bag.concat(shuffle(kinds));
+  quizItems=picked.map((c,i)=>({c,kind:bag[i],opts:null,answer:null,picked:null,suggest:false}));
+  drawQuiz();
+}
+function drawQuiz(){
+  const total=quizItems.length;
+  main.onclick=quizClick;
+  main.innerHTML=`<div class="qhead"><div class="qtitle">${total} question${total===1?'':'s'}</div><div class="row lenrow">${[10,20,40,'All'].map(n=>`<button class="len${(n==='All'?Infinity:n)===quizLen?' primary':''}" data-len="${n==='All'?'all':n}">${n}</button>`).join('')}</div></div>
+  ${quizItems.map((q,i)=>`<div class="qcard" id="q${i}">${qHTML(q,i)}</div>`).join('')}
+  <div class="row"><span class="muted" id="qstat"></span><button id="finish" class="primary">Finish and grade</button></div>
+  <div id="grade"></div>`;
+  updateStat();
+}
+// Every question uses one accent color. The question kind only changes the prompt and the answer method.
+function qHTML(q,i){
+  const flip=q.kind==='mcFlip'||q.kind==='typedFlip';
+  const prompt=flip?q.c.d:q.c.t;
+  const expected=flip?q.c.t:q.c.d;
+  const key=flip?'t':'d';
+  const num=`<div class="qnum">${i+1}</div>`;
+  const open=`<div class="qbubble">${num}<div class="qprompt">${esc(prompt)}</div>`;
+  if(q.kind.startsWith('mc')){
+    if(!q.opts) q.opts=mcOptions(q.c,key);
+    const done=q.answer!==null;
+    const label=flip?'Choose the term':'Choose the definition';
+    return `${open}<div class="qanswers"><div class="qanswers-lbl">${label}</div><div class="opts">${q.opts.map((o,j)=>{
+      let cls='opt';
+      if(done){ if(o===expected) cls+=' right'; else if(j===q.picked) cls+=' wrong'; }
+      return `<button class="${cls}" data-q="${i}" data-o="${j}" ${done?'disabled':''}><span class="ltr">${'ABCD'[j]||j+1}</span><span>${esc(o)}</span></button>`;
+    }).join('')}</div></div><div class="qfb">${done?(q.answer?'Correct!':'Not quite. The answer is highlighted.'):''}</div></div>`;
+  }
+  if(q.answer!==null){
+    return `${open}<div class="qanswers"><div class="qanswers-lbl">Your answer</div><div class="qdone">${q.answer?'Correct!':'Not quite. The answer is: '+esc(expected)}</div></div></div>`;
+  }
+  if(q.suggest){
+    return `${open}<div class="qanswers"><div class="qanswers-lbl">Did you mean?</div><div class="qdone">${esc(expected)}</div><div class="row"><button data-q="${i}" data-act="yes" class="primary">Yes, count it</button><button data-q="${i}" data-act="no">No, it is wrong</button></div></div></div>`;
+  }
+  return `${open}<div class="qanswers"><div class="qanswers-lbl">Your answer</div><textarea id="ans${i}" rows="2" placeholder="Type your answer"></textarea><div class="row"><span></span><button data-q="${i}" data-act="submit" class="primary">Submit</button></div></div></div>`;
+}
+function renderQ(i){
+  const el=document.getElementById('q'+i);
+  if(el) el.innerHTML=qHTML(quizItems[i],i);
+  updateStat();
+}
+function updateStat(){
+  const el=$('#qstat');
+  if(!el) return;
+  const n=quizItems.filter(q=>q.answer!==null).length, t=quizItems.length;
+  el.textContent=`${n} of ${t} answered (${t?Math.round(n/t*100):0}%)`;
+}
+function quizClick(e){
+  if(tab!=='quiz') return;
+  const L=e.target.closest('button[data-len]');
+  if(L){ const v=L.dataset.len; quizLen=v==='all'?Infinity:+v; startQuiz(); return; }
+  if(e.target.closest('#finish')) return finishQuiz();
+  const b=e.target.closest('button[data-q]');
+  if(!b) return;
+  const i=+b.dataset.q, q=quizItems[i];
+  if(q.answer!==null) return;
+  if(b.dataset.o!==undefined){
+    q.picked=+b.dataset.o;
+    q.answer=q.opts[q.picked]===(q.kind==='mcFlip'?q.c.t:q.c.d);
+    renderQ(i);
+    return;
+  }
+  const act=b.dataset.act;
+  if(act==='submit'){
+    const v=(document.getElementById('ans'+i)||{value:''}).value;
+    if(!v.trim()) return;
+    const flip=q.kind==='typedFlip';
+    const exp=flip?q.c.t:q.c.d;
+    if(typedOK(v,exp)) q.answer=true;
+    else if(nearMatch(v,exp,deck.map(x=>flip?x.t:x.d))) q.suggest=true;
+    else q.answer=false;
+    renderQ(i); return;
+  }
+  if(act==='yes'){ q.suggest=false; q.answer=true; renderQ(i); return; }
+  if(act==='no'){ q.suggest=false; q.answer=false; renderQ(i); }
+}
+function finishQuiz(){
+  const total=quizItems.length;
+  const right=quizItems.filter(q=>q.answer===true).length;
+  const unanswered=quizItems.filter(q=>q.answer===null).length;
+  const pct=total?Math.round(right/total*100):0;
+  const letter=pct>=90?'A':pct>=80?'B':pct>=70?'C':pct>=60?'D':'F';
+  const missed=quizItems.filter(q=>q.answer!==true).map(q=>q.c.t);
+  $('#grade').innerHTML=`<div class="card"><div class="lbl">Your grade</div><div class="face">${letter}</div>
+  <div class="face small">${right} of ${total} correct (${pct}%)</div>
+  ${unanswered?`<div class="muted">${unanswered} unanswered ${unanswered===1?'question counts':'questions count'} as missed.</div>`:''}</div>
+  ${missed.length?`<p class="muted">Review these:</p><ul>${missed.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:'<p>Perfect run.</p>'}
+  <div class="row"><button id="again" class="primary">New quiz</button></div>`;
+  $('#again').onclick=startQuiz;
+  $('#grade').scrollIntoView({behavior:'smooth',block:'start'});
+}
+
+/* ---------- Learn (adaptive, four question styles) ---------- */
+// Each term has a level from 0 to 3. Each level is a different question style:
+//   0  multiple choice: term shown, pick the definition
+//   1  multiple choice, flipped: definition shown, pick the term
+//   2  typed: term shown, type the definition
+//   3  typed, flipped: definition shown, type the term
+// A right answer moves the term up one level. A wrong answer shows the answer
+// and repeats the same question until it is answered correctly. Passing level 3
+// marks the term learned, and it leaves the rotation until you start over.
+const STYLES=['Multiple choice: term to definition','Multiple choice: definition to term','Type the definition','Type the term'];
+const STOP=new Set(['what','is','the','a','an','of','to','and']);
+
+function norm(s){ return String(s).toLowerCase().replace(/[^a-z0-9\/.\s-]/g,' ').replace(/\s+/g,' ').trim(); }
+function typedOK(input,expected){
+  const a=norm(input), b=norm(expected);
+  if(!a) return false;
+  if(a===b) return true;
+  const have=new Set(a.split(' '));
+  const need=b.split(' ').filter(w=>w&&!STOP.has(w));
+  if(!need.length) return false;
+  const hit=need.filter(w=>have.has(w)).length;
+  return hit/need.length>=0.6;
+}
+
+// Levenshtein distance: the number of single-letter inserts, deletes or swaps between two strings
+function lev(a,b){
+  const m=a.length,n=b.length; if(!m) return n; if(!n) return m;
+  let prev=Array.from({length:n+1},(_,j)=>j);
+  for(let i=1;i<=m;i++){
+    const cur=[i];
+    for(let j=1;j<=n;j++) cur[j]=Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));
+    prev=cur;
+  }
+  return prev[n];
+}
+// A typo-tolerant match. It is accepted only when the typed answer is close to the right answer
+// AND no other card's answer is just as close, so similar cards can't cause a false match.
+// Answers with digits (numbers, fractions) must match exactly, because 56 and 57 are different answers.
+function nearMatch(input,expected,pool){
+  const a=norm(input), b=norm(expected);
+  if(!a||!b||/\d/.test(b)) return false;
+  const limit=b.length<5?1:Math.max(1,Math.floor(b.length*0.2));
+  const d=lev(a,b);
+  if(d===0||d>limit) return false;
+  for(const p of pool){
+    const o=norm(p);
+    if(o===b) continue;
+    if(lev(a,o)<=Math.max(d,limit)) return false;
+  }
+  return true;
+}
+
+function pick(){
+  const open=deck.filter(c=>c.s<4);
+  if(!open.length) return null;
+  const pool=open.length>1?open.filter(c=>c!==learnCur):open;
+  const w=c=>5-c.s;
+  let r=Math.random()*pool.reduce((a,c)=>a+w(c),0);
+  for(const c of pool){ r-=w(c); if(r<=0) return c; }
+  return pool[pool.length-1];
+}
+function startLearn(){ if(deck.length<2) return need(); learnCur=null; nextLearn(); }
+function nextLearn(){
+  learnCur=pick();
+  answered=false;
+  if(learnCur) prepLearn();
+  drawLearn();
+}
+function retryLearn(){ answered=false; prepLearn(); drawLearn(); }
+function prepLearn(){
+  const c=learnCur;
+  if(c.s===0) learnOpts=mcOptions(c,'d');
+  else if(c.s===1) learnOpts=mcOptions(c,'t');
+}
+function judged(ok,answerText){
+  const c=learnCur;
+  answered=true;
+  c.seen++;
+  if(ok) c.s=Math.min(4,c.s+1);
+  save();
+  if(ok){
+    $('#fb').textContent = c.s>=4
+      ? 'Learned! It will not come up again until you start over.'
+      : 'Correct. Next question is a harder style.';
+    $('#act').innerHTML='<button id="nxt" class="primary">Next</button>';
+    $('#nxt').onclick=nextLearn;
+  } else {
+    $('#fb').textContent='Not quite. The answer is: '+answerText+'. You will try this same question again.';
+    $('#act').innerHTML='<button id="nxt" class="primary">Try again</button>';
+    $('#nxt').onclick=retryLearn;
+  }
+}
+function drawLearn(){
+  const total=deck.length*4, got=deck.reduce((a,c)=>a+c.s,0), pct=total?Math.round(got/total*100):0;
+  const learned=deck.filter(c=>c.s>=4).length;
+  const head=`<div class="qhead"><div class="qtitle">Learn</div><div class="qside">${learned} of ${deck.length} learned</div></div>
+  <div class="barwrap"><div class="bar"><div style="width:${pct}%"></div></div><span class="barpct">${pct}%</span></div>`;
+  if(!learnCur){
+    main.innerHTML=head+`<div class="qbubble"><div class="qprompt plain">You have learned every term in this deck.</div></div>
+    <div class="row"><button id="reset" class="primary">Start over</button></div>`;
+    $('#reset').onclick=()=>{ deck.forEach(c=>{c.s=0;c.seen=0;}); save(); nextLearn(); };
+    return;
+  }
+  const c=learnCur;
+  const num=`<div class="qnum">${c.s+1}</div>`;
+  if(c.s<=1){
+    const prompt=c.s===0?c.t:c.d;
+    const ask=c.s===0?'Choose the definition':'Choose the term';
+    const answerOf=()=>c.s===0?c.d:c.t;
+    main.innerHTML=head+`<div class="qbubble">${num}<div class="qprompt">${esc(prompt)}</div>
+    <div class="qanswers"><div class="qanswers-lbl">${STYLES[c.s]} &middot; ${ask}</div>
+    <div class="opts">${learnOpts.map((o,i)=>`<button class="opt" data-i="${i}"><span class="ltr">${'ABCD'[i]||i+1}</span><span>${esc(o)}</span></button>`).join('')}</div></div>
+    <div class="qfb" id="fb"></div><div class="row"><span></span><span id="act"></span></div></div>`;
+    main.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{
+      if(answered) return;
+      const picked=learnOpts[+b.dataset.i];
+      const ok=picked===answerOf();
+      b.classList.add(ok?'right':'wrong');
+      if(!ok) main.querySelectorAll('.opt').forEach(x=>{ if(learnOpts[+x.dataset.i]===answerOf()) x.classList.add('right'); });
+      judged(ok,answerOf());
+    });
+  } else {
+    const prompt=c.s===2?c.t:c.d;
+    const expected=c.s===2?c.d:c.t;
+    const ask=c.s===2?'Type the definition':'Type the term';
+    main.innerHTML=head+`<div class="qbubble">${num}<div class="qprompt">${esc(prompt)}</div>
+    <div class="qanswers"><div class="qanswers-lbl">${STYLES[c.s]} &middot; ${ask}</div>
+    <input id="typed" class="typed" placeholder="${ask}" autocomplete="off">
+    <div class="row"><span></span><button id="check" class="primary">Check</button></div></div>
+    <div class="qfb" id="fb"></div><div class="row"><span></span><span id="act"></span></div></div>`;
+    const inp=$('#typed');
+    inp.focus();
+    inp.onkeydown=e=>{ if(e.key==='Enter') $('#check').click(); };
+    $('#check').onclick=()=>{
+      if(answered) return;
+      const v=inp.value;
+      if(!v.trim()) return;
+      const pool=(c.s===2?deck.map(x=>x.d):deck.map(x=>x.t));
+      inp.disabled=true;
+      if(typedOK(v,expected)){ judged(true,expected); return; }
+      if(nearMatch(v,expected,pool)){
+        answered=true;
+        $('#fb').innerHTML='Did you mean <b>'+esc(expected)+'</b>? Accept it as correct?';
+        $('#act').innerHTML='<button id="yes" class="primary">Yes, count it</button> <button id="no">No, it is wrong</button>';
+        $('#yes').onclick=()=>{ answered=false; judged(true,expected); };
+        $('#no').onclick=()=>{ answered=false; judged(false,expected); };
+        return;
+      }
+      judged(false,expected);
+    };
+  }
+}
+
+/* ---------- Edit deck: one bubble per card, term on the front, definition on the back ---------- */
+function startEdit(){
+  editRows=cards.map(c=>({t:c.t,d:c.d,missing:false}));
+  if(!editRows.length) editRows=[{t:'',d:'',missing:false},{t:'',d:'',missing:false}];
+  drawEdit('');
+}
+function drawEdit(msg){
+  main.innerHTML=`<div class="qhead"><div class="qtitle">Edit deck</div></div>
+  <p class="muted" style="text-align:center;margin:-10px 0 22px">Each card has a front (the term) and a back (the definition). Changing a card's text restarts its progress.</p>
+  <div id="rows">${editRows.map((r,i)=>`<div class="qbubble ed-card${r.missing?' ed-missing':''}">
+    <div class="qnum">${i+1}</div>
+    <label class="ed-f"><span class="ed-lbl">Front &middot; Term</span><input data-i="${i}" data-k="t" value="${esc(r.t)}" placeholder="e.g. Photosynthesis" autocomplete="off"></label>
+    <label class="ed-f"><span class="ed-lbl">Back &middot; Definition</span><input data-i="${i}" data-k="d" value="${esc(r.d)}" placeholder="e.g. How plants make sugar from light" autocomplete="off"></label>
+    <button class="icon-btn ed-del" data-del="${i}" aria-label="Remove card" title="Remove card">&times;</button>
+  </div>`).join('')}</div>
+  <div class="row"><button id="add">+ Add card</button><span></span></div>
+  <div class="row"><button id="save" class="primary">Save deck</button><button id="reset">Reset progress</button></div>
+  <div class="muted" id="msg" role="status">${msg}</div>`;
+  main.querySelectorAll('input[data-i]').forEach(inp=>inp.oninput=()=>{
+    const r=editRows[+inp.dataset.i];
+    r[inp.dataset.k]=inp.value;
+    r.missing=false;
+  });
+  main.querySelectorAll('.ed-del').forEach(b=>b.onclick=()=>{
+    editRows.splice(+b.dataset.del,1);
+    if(!editRows.length) editRows.push({t:'',d:'',missing:false});
+    drawEdit('');
+  });
+  $('#add').onclick=()=>{
+    editRows.push({t:'',d:'',missing:false});
+    drawEdit('');
+    const termInputs=main.querySelectorAll('input[data-k="t"]');
+    termInputs[termInputs.length-1].focus();
+  };
+  $('#save').onclick=saveEdit;
+  $('#reset').onclick=()=>{ deck.forEach(c=>{c.s=0;c.seen=0;}); save(); drawEdit('Progress reset.'); };
+}
+function saveEdit(){
+  const good=[];
+  let bad=0;
+  editRows.forEach(r=>{
+    const t=r.t.trim(), d=r.d.trim();
+    if(!t&&!d){ r.missing=false; return; }     // a completely empty card is skipped quietly
+    if(t&&d){ good.push({t,d}); r.missing=false; }
+    else { r.missing=true; bad++; }             // a card with only one side is flagged, not dropped
+  });
+  if(!good.length){
+    drawEdit(bad?'Add a term and a definition to at least one card before saving.':'Add at least one card to save.');
+    return;
+  }
+  cards=good;
+  saveCards();
+  buildDeck();
+  save();
+  let msg=`Saved ${good.length} card${good.length===1?'':'s'}.`;
+  if(bad) msg+=` ${bad} card${bad===1?' is':'s are'} missing a term or a definition and ${bad===1?'was':'were'} not saved. Fix the red ${bad===1?'card':'cards'} and save again.`;
+  drawEdit(msg);
+}
+
+/* ---------- Keyboard (flashcards) ---------- */
+document.addEventListener('keydown',e=>{
+  if(/INPUT|TEXTAREA/.test(e.target.tagName)) return;
+  if(tab!=='cards'||!order.length) return;
+  if(e.key===' '){ e.preventDefault(); flipCard(); }
+  if(e.key==='ArrowRight') $('#next')?.click();
+  if(e.key==='ArrowLeft') $('#prev')?.click();
+});
+
+/* ---------- Start ---------- */
+buildDeck();
+setTab('cards');
+</script>
+</body>
+</html>
